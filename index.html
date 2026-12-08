@@ -147,10 +147,25 @@ function renderSaved(){
 function showScale(item,host){
  if(!item||!host)return;
  const key=String(item.id).replace(/[^a-zA-Z0-9_-]/g,"_");
- host.innerHTML=`<div class="scale-panel"><strong>Ridimensiona ricetta: ${escapeHtml(item.name)}</strong><p class="note">Indica quanto impasto ottieni con la ricetta originale. Poi scegli quanto vuoi prepararne: tutte le quantità saranno moltiplicate per lo stesso rapporto.</p><div class="grid2"><div class="field"><label for="scale-base-${key}">Produzione originale</label><input id="scale-base-${key}" type="number" min="0.01" step="any" placeholder="Es. 10"></div><div class="field"><label for="scale-unit-${key}">Unità</label><select id="scale-unit-${key}"><option value="kg">kg</option><option value="g">g</option><option value="l">l</option><option value="ml">ml</option></select></div></div><div style="margin-top:12px"><label for="scale-range-${key}">Produzione desiderata: <strong id="scale-label-${key}">—</strong></label><input type="range" min="0.1" max="10" step="0.1" value="1" id="scale-range-${key}" disabled></div><p class="note" id="scale-ratio-${key}">Inserisci la produzione originale per attivare il calcolo.</p><div class="scale-output" id="scale-result-${key}"></div></div>`;
- const baseInput=$("scale-base-"+key),unitInput=$("scale-unit-"+key),slider=$("scale-range-"+key),label=$("scale-label-"+key),ratio=$("scale-ratio-"+key),result=$("scale-result-"+key);
- const draw=()=>{const base=Number(baseInput.value),target=Number(slider.value),unit=unitInput.value; if(!(base>0&&Number.isFinite(base))){slider.disabled=true;label.textContent="—";ratio.textContent="Inserisci la produzione originale per attivare il calcolo.";result.innerHTML="";return}slider.disabled=false;slider.max=String(Math.max(.1,base));if(target>base)slider.value=String(base);const chosen=Number(slider.value),factor=chosen/base;label.textContent=fmt(chosen)+" "+unit;ratio.textContent=`Fattore di riduzione: ${fmt(factor)} · ${fmt(chosen)} ${unit} su ${fmt(base)} ${unit}`;result.innerHTML=item.rows.map(r=>{const q=parseQuantity(r.value);const v=Number.isFinite(q.number)?formatQuantity(q.number*factor,q.unit):escapeHtml(r.value);return `<div><span>${escapeHtml(r.name||"Ingrediente")}</span><strong>${v}</strong></div>`}).join("")};
- baseInput.addEventListener("input",()=>{const b=Number(baseInput.value);if(b>0){slider.max=String(Math.max(.1,b));slider.value=String(Math.min(1,b));}draw()});unitInput.addEventListener("change",draw);slider.addEventListener("input",draw);draw();
+ host.innerHTML=`<div class="scale-panel"><strong>Ridimensiona ricetta: ${escapeHtml(item.name)}</strong><p class="note">Scrivi la resa originale con la sua unità (per esempio 10 kg oppure 2500 g). Lo slider permette sia di diminuire sia di aumentare la produzione. Le quantità degli ingredienti mantengono le unità che hai scritto.</p><div class="field"><label for="scale-base-${key}">Produzione originale</label><input id="scale-base-${key}" type="text" inputmode="decimal" placeholder="Es. 10 kg"></div><div style="margin-top:12px"><label for="scale-range-${key}">Produzione desiderata: <strong id="scale-label-${key}">—</strong></label><input type="range" min="0.1" max="10" step="0.1" value="1" id="scale-range-${key}" disabled></div><p class="note" id="scale-ratio-${key}">Inserisci la produzione originale (numero e unità) per attivare il calcolo.</p><div class="scale-output" id="scale-result-${key}"></div></div>`;
+ const baseInput=$("scale-base-"+key),slider=$("scale-range-"+key),label=$("scale-label-"+key),ratio=$("scale-ratio-"+key),result=$("scale-result-"+key);
+ const draw=()=>{
+  const base=parseQuantity(baseInput.value),baseNumber=base.number;
+  if(!(baseNumber>0&&Number.isFinite(baseNumber))){slider.disabled=true;label.textContent="—";ratio.textContent="Inserisci una quantità valida, ad esempio 10 kg oppure 2500 g.";result.innerHTML="";return}
+  slider.disabled=false;
+  // Il cursore rappresenta un moltiplicatore: 0,1x–5x consente di ridurre o aumentare la ricetta.
+  const multiplier=Number(slider.value),desired=baseNumber*multiplier;
+  label.textContent=formatQuantity(desired,base.unit);
+  ratio.textContent=`Fattore ×${fmt(multiplier)} · ${formatQuantity(desired,base.unit)} rispetto a ${formatQuantity(baseNumber,base.unit)}`;
+  result.innerHTML=item.rows.map(r=>{
+   const q=parseQuantity(r.value);
+   const v=Number.isFinite(q.number)?formatQuantity(q.number*multiplier,q.unit):escapeHtml(r.value);
+   return `<div><span>${escapeHtml(r.name||"Ingrediente")}</span><strong>${v}</strong></div>`;
+  }).join("");
+ };
+ // Estensione fino a 5 volte la produzione originale: es. 10 kg → 20 kg (×2).
+ slider.min="0.1";slider.max="5";slider.step="0.05";slider.value="1";
+ baseInput.addEventListener("input",draw);slider.addEventListener("input",draw);draw();
 }
 $("searchSaved").addEventListener("input",renderSaved);
 
